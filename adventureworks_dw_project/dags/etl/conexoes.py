@@ -16,35 +16,39 @@ def obter_conexao_sql_server():
 def obter_conexao_postgres():
     return PostgresHook(postgres_conn_id=CONEXAO_DESTINO)
 
+def testar_conexao_sql_server():
+    hook_origem = obter_conexao_sql_server()
+    dados_conexao = hook_origem.get_connection(hook_origem.get_conn_id())
 
-def verificar_conexoes():
-    conexao_origem = obter_conexao_sql_server().get_conn()
-    conexao_destino = obter_conexao_postgres().get_conn()
+    if not dados_conexao.login or not dados_conexao.password:
+        raise ValueError(
+            "A Connection adventureworks_mssql está incompleta. "
+            "Informe Login e Password no painel Admin -> Connections."
+        )
 
+    conexao_origem = hook_origem.get_conn()
     try:
-        cursor_origem = conexao_origem.cursor()
-        try:
-            cursor_origem.execute("SELECT 1")
-            resultado_origem = cursor_origem.fetchone()
-        finally:
-            cursor_origem.close()
+        with conexao_origem.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            resultado = cursor.fetchone()
 
-        cursor_destino = conexao_destino.cursor()
-        try:
-            cursor_destino.execute("SELECT 1")
-            resultado_destino = cursor_destino.fetchone()
-        finally:
-            cursor_destino.close()
-
-        if resultado_origem is None or resultado_origem[0] != 1:
+        if resultado is None or resultado[0] != 1:
             raise ValueError("O SQL Server não respondeu ao teste de conexão.")
-
-        if resultado_destino is None or resultado_destino[0] != 1:
-            raise ValueError("O PostgreSQL não respondeu ao teste de conexão.")
-
-        LOG.info("Conexões com SQL Server e PostgreSQL aprovadas.")
+        LOG.info("Conexão com SQL Server aprovada.")
     finally:
         conexao_origem.close()
+
+def testar_conexao_postgres():
+    conexao_destino = obter_conexao_postgres().get_conn()
+    try:
+        with conexao_destino.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            resultado = cursor.fetchone()
+
+        if resultado is None or resultado[0] != 1:
+            raise ValueError("O PostgreSQL não respondeu ao teste de conexão.")
+        LOG.info("Conexão com PostgreSQL aprovada.")
+    finally:
         conexao_destino.close()
 
 

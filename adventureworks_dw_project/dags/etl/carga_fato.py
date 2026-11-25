@@ -1,9 +1,10 @@
 from psycopg2.extras import execute_values
 
 from etl.configuracoes import TAMANHO_LOTE
-from etl.controle_incremental import executar_carga_incremental
+from etl.incremental import executar_carga_incremental
 from etl.extracao import COLUNAS_VENDAS, CONSULTA_VENDAS
 from etl.transformacao import criar_datas
+from etl.conexoes import obter_conexao_postgres, obter_conexao_sql_server
 
 
 def criar_tabela_staging(conexao_destino):
@@ -158,3 +159,66 @@ def carregar_vendas():
         chave_negocio="sales_order_id",
         processar_lote=processar_lote_vendas,
     )
+
+
+def garantir_datas():
+    """Cria em dim_date todas as datas de pedidos existentes na origem."""
+    conexao_origem = obter_conexao_sql_server().get_conn()
+    conexao_destino = obter_conexao_postgres().get_conn()
+
+    try:
+        conexao_destino.autocommit = False
+
+        cursor_origem = conexao_origem.cursor()
+        cursor_origem.execute(
+            """
+            SELECT DISTINCT CAST(OrderDate AS date)
+            FROM Sales.SalesOrderHeader
+            ORDER BY 1
+            """
+        )
+        datas = cursor_origem.fetchall()
+        cursor_origem.close()
+
+        linhas_datas = []
+        for linha in datas:
+            data = linha[0]
+            linhas_datas.append(
+                (
+                    int(data.strftime("%Y%m%d")),
+                    data,
+                    data.year,
+                    (data.month - 1) // 3 + 1,
+                    data.month,
+                    data.strftime("%B"),
+                    data.day,
+                )
+            )
+
+        with conexao_destino.cursor() as cursor:
+            execute_values(
+                cursor,
+                """
+                INSERT INTO dw.dim_date(
+                    date_key,
+                    full_date,
+                    year,
+                    quarter,
+                    month,
+                    month_name,
+                    day
+                )
+                VALUES %s
+                ON CONFLICT(date_key) DO NOTHING
+                """,
+                linhas_datas,
+                page_size=TAMANHO_LOTE,
+            )
+
+        conexao_destino.commit()
+    except Exception:
+        conexao_destino.rollback()
+        raise
+    finally:
+        conexao_origem.close()
+        conexao_destino.close()

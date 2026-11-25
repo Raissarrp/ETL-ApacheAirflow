@@ -2,13 +2,13 @@ DIMENSOES = {
     "product": (
         """
         SELECT
-            produto.ProductID,
-            produto.Name,
-            produto.ProductNumber,
-            subcategoria.Name,
-            categoria.Name,
-            produto.StandardCost,
-            produto.ListPrice,
+            produto.ProductID AS product_id,
+            produto.Name AS product_name,
+            produto.ProductNumber AS product_number,
+            subcategoria.Name AS subcategory,
+            categoria.Name AS category,
+            produto.StandardCost AS standard_cost,
+            produto.ListPrice AS list_price,
             (
                 SELECT MAX(valor_modificacao)
                 FROM (
@@ -39,15 +39,15 @@ DIMENSOES = {
     "customer": (
         """
         SELECT
-            cliente.CustomerID,
+            cliente.CustomerID AS customer_id,
             COALESCE(
                 NULLIF(
                     LTRIM(RTRIM(CONCAT(pessoa.FirstName, ' ', pessoa.LastName))),
                     ''
                 ),
                 cliente.AccountNumber
-            ),
-            cliente.AccountNumber,
+            ) AS customer_name,
+            cliente.AccountNumber AS account_number,
             (
                 SELECT MAX(valor_modificacao)
                 FROM (
@@ -71,10 +71,10 @@ DIMENSOES = {
     "territory": (
         """
         SELECT
-            TerritoryID,
-            Name,
-            CountryRegionCode,
-            [Group],
+            TerritoryID AS territory_id,
+            Name AS territory_name,
+            CountryRegionCode AS country_region_code,
+            [Group] AS territory_group,
             ModifiedDate AS modified_at
         FROM Sales.SalesTerritory
         """,
@@ -90,14 +90,14 @@ DIMENSOES = {
     "salesperson": (
         """
         SELECT
-            vendedor.BusinessEntityID,
+            vendedor.BusinessEntityID AS salesperson_id,
             COALESCE(
                 NULLIF(
                     LTRIM(RTRIM(CONCAT(pessoa.FirstName, ' ', pessoa.LastName))),
                     ''
                 ),
                 'Vendedor ' + CAST(vendedor.BusinessEntityID AS varchar(20))
-            ),
+            ) AS salesperson_name,
             (
                 SELECT MAX(valor_modificacao)
                 FROM (
@@ -121,27 +121,30 @@ DIMENSOES = {
 
 CONSULTA_VENDAS = """
 SELECT
-    pedido.SalesOrderID,
-    detalhe.SalesOrderDetailID,
-    CAST(pedido.OrderDate AS date),
-    detalhe.ProductID,
-    COALESCE(pedido.CustomerID, -1),
-    COALESCE(pedido.TerritoryID, -1),
-    COALESCE(pedido.SalesPersonID, -1),
-    detalhe.OrderQty,
-    detalhe.UnitPrice,
-    detalhe.UnitPriceDiscount,
-    CAST(detalhe.OrderQty * detalhe.UnitPrice AS decimal(19,4)),
+    pedido.SalesOrderID AS sales_order_id,
+    detalhe.SalesOrderDetailID AS sales_order_detail_id,
+    CAST(pedido.OrderDate AS date) AS order_date,
+    detalhe.ProductID AS product_id,
+    COALESCE(pedido.CustomerID, -1) AS customer_id,
+    COALESCE(pedido.TerritoryID, -1) AS territory_id,
+    COALESCE(pedido.SalesPersonID, -1) AS salesperson_id,
+    detalhe.OrderQty AS order_qty,
+    detalhe.UnitPrice AS unit_price,
+    detalhe.UnitPriceDiscount AS unit_price_discount,
+    CAST(detalhe.OrderQty * detalhe.UnitPrice AS decimal(19,4)) AS gross_amount,
     CAST(
         detalhe.OrderQty * detalhe.UnitPrice - detalhe.LineTotal
         AS decimal(19,4)
-    ),
-    detalhe.LineTotal,
-    CAST(detalhe.OrderQty * produto.StandardCost AS decimal(19,4)),
+    ) AS discount_amount,
+    detalhe.LineTotal AS net_amount,
+    CAST(
+        detalhe.OrderQty * produto.StandardCost
+        AS decimal(19,4)
+    ) AS estimated_cost,
     CASE
         WHEN pedido.ShipDate IS NULL THEN NULL
         ELSE DATEDIFF(day, pedido.OrderDate, pedido.ShipDate)
-    END,
+    END AS shipping_days,
     (
         SELECT MAX(valor_modificacao)
         FROM (

@@ -3,11 +3,19 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 
-from etl.configuracoes import DIMENSOES
-from etl.conexoes import verificar_conexoes, validar_estruturas
-from etl.carga_dimensoes import carregar_dimensao
-from etl.carga_vendas import carregar_vendas
-from etl.validacao import verificar_qualidade
+from etl.conexoes import (
+    testar_conexao_sql_server,
+    testar_conexao_postgres,
+    validar_estruturas,
+)
+from etl.carga_dimensoes import (
+    carregar_dimensao_produtos,
+    carregar_dimensao_clientes,
+    carregar_dimensao_territorios,
+    carregar_dimensao_vendedores,
+)
+from etl.carga_fato import carregar_vendas, garantir_datas
+from etl.validacao import validar_carga
 
 
 with DAG(
@@ -23,37 +31,64 @@ with DAG(
     },
     tags=["adventureworks", "etl", "star-schema"],
 ) as dag:
-    tarefa_verificar_conexoes = PythonOperator(
-        task_id="verify_connections",
-        python_callable=verificar_conexoes,
+    tarefa_testar_sql_server = PythonOperator(
+        task_id="testar_conexao_sql_server",
+        python_callable=testar_conexao_sql_server,
+    )
+    tarefa_testar_postgres = PythonOperator(
+        task_id="testar_conexao_postgres",
+        python_callable=testar_conexao_postgres,
     )
     tarefa_validar_estruturas = PythonOperator(
-        task_id="validate_structures",
+        task_id="verificar_estruturas",
         python_callable=validar_estruturas,
     )
-
-    tarefas_carregar_dimensoes = [
-        PythonOperator(
-            task_id=f"load_dim_{nome}",
-            python_callable=carregar_dimensao,
-            op_kwargs={"nome_dimensao": nome},
-        )
-        for nome in DIMENSOES
-    ]
-
+    tarefa_produtos = PythonOperator(
+        task_id="carregar_dimensao_produtos",
+        python_callable=carregar_dimensao_produtos,
+    )
+    tarefa_clientes = PythonOperator(
+        task_id="carregar_dimensao_clientes",
+        python_callable=carregar_dimensao_clientes,
+    )
+    tarefa_territorios = PythonOperator(
+        task_id="carregar_dimensao_territorios",
+        python_callable=carregar_dimensao_territorios,
+    )
+    tarefa_vendedores = PythonOperator(
+        task_id="carregar_dimensao_vendedores",
+        python_callable=carregar_dimensao_vendedores,
+    )
+    tarefa_datas = PythonOperator(
+        task_id="garantir_datas",
+        python_callable=garantir_datas,
+    )
     tarefa_carregar_vendas = PythonOperator(
-        task_id="load_fact_sales",
+        task_id="carregar_fato_vendas",
         python_callable=carregar_vendas,
     )
-    tarefa_verificar_qualidade = PythonOperator(
-        task_id="quality_checks",
-        python_callable=verificar_qualidade,
+    tarefa_validar_dados = PythonOperator(
+        task_id="validar_dados",
+        python_callable=validar_carga,
     )
 
-    (
-        tarefa_verificar_conexoes
-        >> tarefa_validar_estruturas
-        >> tarefas_carregar_dimensoes
-        >> tarefa_carregar_vendas
-        >> tarefa_verificar_qualidade
-    )
+    tarefa_testar_sql_server >> tarefa_validar_estruturas
+    tarefa_testar_postgres >> tarefa_validar_estruturas
+
+    tarefa_validar_estruturas >> [
+        tarefa_produtos,
+        tarefa_clientes,
+        tarefa_territorios,
+        tarefa_vendedores,
+        tarefa_datas,
+    ]
+
+    [
+        tarefa_produtos,
+        tarefa_clientes,
+        tarefa_territorios,
+        tarefa_vendedores,
+    ] >> tarefa_carregar_vendas
+
+    tarefa_datas >> tarefa_carregar_vendas
+    tarefa_carregar_vendas >> tarefa_validar_dados

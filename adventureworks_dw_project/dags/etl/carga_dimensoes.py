@@ -1,5 +1,5 @@
-from etl.configuracoes import DIMENSOES
-from etl.controle_incremental import executar_carga_incremental
+from etl.extracao import DIMENSOES
+from etl.incremental import executar_carga_incremental
 
 
 def carregar_dimensao(nome_dimensao):
@@ -10,3 +10,15 @@ def carregar_dimensao(nome_dimensao):
         colunas=colunas,
         chave_negocio=chave_negocio,
     )
+
+def carregar_dimensao_produtos():
+    carregar_dimensao("product")
+
+def carregar_dimensao_clientes():
+    carregar_dimensao("customer")
+
+def carregar_dimensao_territorios():
+    carregar_dimensao("territory")
+
+def carregar_dimensao_vendedores():
+    carregar_dimensao("salesperson")

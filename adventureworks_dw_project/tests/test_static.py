@@ -1,27 +1,63 @@
 from pathlib import Path
 import ast
 
-root = Path(__file__).resolve().parents[1]
-dag_source = (root / "dags/dag_adventureworks.py").read_text()
-incremental_source = (root / "dags/etl/controle_incremental.py").read_text()
-fact_source = (root / "dags/etl/carga_vendas.py").read_text()
+raiz = Path(__file__).resolve().parents[1]
 
-ast.parse(dag_source)
-ast.parse(incremental_source)
-ast.parse(fact_source)
-conexoes_source = (root / "dags/etl/conexoes.py").read_text()
-assert "MsSqlHook" in conexoes_source
-assert "PostgresHook" in conexoes_source
-assert 'mssql_conn_id=CONEXAO_ORIGEM' in conexoes_source
-assert 'postgres_conn_id=CONEXAO_DESTINO' in conexoes_source
-assert "ON CONFLICT" in incremental_source
-assert "last_modified" in incremental_source
-assert "password=" not in incremental_source.lower()
-assert "verify_connections" in dag_source
-assert "validate_structures" in dag_source
-assert "aw_etl" not in dag_source
-assert "adventureworks_dw.py" not in dag_source
+arquivos_python = [
+    raiz / "dags/dag_adventureworks.py",
+    raiz / "dags/dag_teste_conexao.py",
+    raiz / "dags/etl/conexoes.py",
+    raiz / "dags/etl/extracao.py",
+    raiz / "dags/etl/transformacao.py",
+    raiz / "dags/etl/carga_dimensoes.py",
+    raiz / "dags/etl/carga_fato.py",
+    raiz / "dags/etl/incremental.py",
+    raiz / "dags/etl/validacao.py",
+]
 
-kpis = (root / "sql/indicadores.sql").read_text()
+for arquivo in arquivos_python:
+    ast.parse(arquivo.read_text())
+
+dag_principal = (raiz / "dags/dag_adventureworks.py").read_text()
+dag_teste = (raiz / "dags/dag_teste_conexao.py").read_text()
+conexoes = (raiz / "dags/etl/conexoes.py").read_text()
+incremental = (raiz / "dags/etl/incremental.py").read_text()
+
+assert "MsSqlHook" in conexoes
+assert "PostgresHook" in conexoes
+assert "mssql_conn_id=CONEXAO_ORIGEM" in conexoes
+assert "postgres_conn_id=CONEXAO_DESTINO" in conexoes
+assert "ON CONFLICT" in incremental
+assert "last_modified" in incremental
+assert "password=" not in incremental.lower()
+
+assert 'dag_id="teste_conexoes_adventureworks"' in dag_teste
+assert "schedule=None" in dag_teste
+assert 'task_id="testar_conexao_sql_server"' in dag_teste
+assert 'task_id="testar_conexao_postgres"' in dag_teste
+
+assert 'task_id="testar_conexao_sql_server"' in dag_principal
+assert 'task_id="testar_conexao_postgres"' in dag_principal
+assert 'task_id="verificar_estruturas"' in dag_principal
+assert 'task_id="carregar_dimensao_produtos"' in dag_principal
+assert 'task_id="carregar_dimensao_clientes"' in dag_principal
+assert 'task_id="carregar_dimensao_territorios"' in dag_principal
+assert 'task_id="carregar_dimensao_vendedores"' in dag_principal
+assert 'task_id="garantir_datas"' in dag_principal
+assert 'task_id="carregar_fato_vendas"' in dag_principal
+assert 'task_id="validar_dados"' in dag_principal
+
+kpis = (raiz / "sql/indicadores.sql").read_text()
 assert kpis.count(";") == 10
+
+compose = (raiz.parent / "docker-compose.yaml").read_text()
+assert "LocalExecutor" in compose
+assert "CeleryExecutor" not in compose
+assert "redis:" not in compose
+assert "airflow-worker:" not in compose
+assert "airflow-triggerer:" not in compose
+assert "flower:" not in compose
+assert '"5433:5432"' in compose
+assert '"8080:8080"' in compose
+
 print("Testes estáticos aprovados.")

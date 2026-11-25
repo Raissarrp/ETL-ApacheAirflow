@@ -6,7 +6,7 @@ from etl.conexoes import obter_conexao_postgres
 LOG = logging.getLogger(__name__)
 
 
-def verificar_qualidade():
+def validar_carga():
     conexao_destino = obter_conexao_postgres().get_conn()
 
     try:
