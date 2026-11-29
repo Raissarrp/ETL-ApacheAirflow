@@ -133,6 +133,10 @@ HAVING COUNT(*) > 1;
 
 Execute `sql/indicadores.sql` para os dez indicadores.
 
+O ranking de produtos usa a soma das unidades vendidas. O prazo médio de envio
+é calculado uma vez por pedido, evitando contar repetidamente o mesmo prazo
+para cada item do pedido. A margem continua sendo estimada com `standard_cost`.
+
 ## Validar no Airflow
 
 ```powershell

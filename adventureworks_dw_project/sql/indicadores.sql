@@ -36,12 +36,13 @@ ORDER BY receita DESC;
 
 SELECT
     produto.product_name,
+    SUM(venda.order_qty) AS unidades_vendidas,
     ROUND(SUM(venda.net_amount), 2) AS receita
 FROM dw.fact_sales AS venda
 INNER JOIN dw.dim_product AS produto
     USING(product_key)
 GROUP BY produto.product_key, produto.product_name
-ORDER BY receita DESC
+ORDER BY unidades_vendidas DESC, receita DESC
 LIMIT 10;
 
 SELECT
@@ -82,9 +83,16 @@ SELECT
 FROM vendas_com_anterior
 ORDER BY mes;
 
+WITH prazos_por_pedido AS (
+    SELECT
+        sales_order_id,
+        MAX(shipping_days) AS shipping_days
+    FROM dw.fact_sales
+    WHERE shipping_days IS NOT NULL
+    GROUP BY sales_order_id
+)
 SELECT ROUND(
     AVG(shipping_days::NUMERIC),
     2
 ) AS dias_medios
-FROM dw.fact_sales
-WHERE shipping_days IS NOT NULL;
+FROM prazos_por_pedido;
